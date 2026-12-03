@@ -169,11 +169,11 @@ def fit_forecaster(s: pd.DataFrame, kind: str):
     return new_model(kind).fit(X, y)
 
 
-def forecast(model, s: pd.DataFrame, origin: pd.Timestamp) -> pd.Series:
+def forecast(model, s: pd.DataFrame, origin: pd.Timestamp, horizon: int = HORIZON) -> pd.Series:
     """Recursive 7-day forecast from `origin` ('Today'). Uses actual weather/traffic
     for the future days (i.e. assumes a good weather forecast is available)."""
     window = list(s.loc[:origin, "pm25"].values[-7:])
-    days = pd.date_range(origin + pd.Timedelta(days=1), periods=HORIZON)
+    days = pd.date_range(origin + pd.Timedelta(days=1), periods=horizon)
     out = []
     for d in days:
         x = row_features(window[-7:], s.loc[d], d)
@@ -187,9 +187,12 @@ def backtest(model, s: pd.DataFrame) -> pd.DataFrame:
     """Rolling-origin back-test over the held-out test period, every 7 days."""
     ts = test_start_date(s)
     origin = ts - pd.Timedelta(days=1)
+    last_date = s.index.max()
     rows = []
-    while origin + pd.Timedelta(days=HORIZON) <= s.index.max():
-        fc = forecast(model, s, origin)
+    while origin < last_date:
+        remaining_days = (last_date - origin).days
+        horizon = min(HORIZON, remaining_days)
+        fc = forecast(model, s, origin, horizon=horizon)
         persist = s.loc[origin, "pm25"]
         for h, (d, p) in enumerate(fc.items(), start=1):
             rows.append((origin, d, h, p, s.loc[d, "pm25"], persist))
